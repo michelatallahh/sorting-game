@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Sorting Game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: calm, plain, made for a room of students; one question at a time
+IDEA: two labelled boxes on a table and a pile of sticky notes to sort
+PICTURE: the current note, large, above two big boxes you tap to drop it in
+COLOUR and TYPE: LAU green field, white note, lime accent; Libre Franklin
+LAYOUT: one column, note then boxes; result screen shows how the boxes filled
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1714);--ink:light-dark(#1f2523,#e9efec);--soft:light-dark(#5b6461,#a9b5b0);
+--green:#006751;--lime:#b5bd00;--note:light-dark(#fff8b8,#f3e98f);--noteInk:#2b2a1a;
+--box:light-dark(#e9f2ef,#16302a);--gray:light-dark(#3a3e3f,#2b3331)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Libre Franklin",Arial,sans-serif;overflow-x:clip}
+header{background:var(--green);color:#fff;padding:20px max(5vw,16px) 22px}
+header h1{margin:0;font-size:clamp(28px,6vw,40px);line-height:1.05;font-weight:800}
+header p{margin:6px 0 0;opacity:.9}
+main{max-width:720px;margin:0 auto;padding:24px max(4vw,16px) 40px}
+.hidden{display:none!important}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:48px;padding:12px 20px;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.primary{background:var(--green);color:#fff}
+.ghost{background:transparent;color:var(--green);border:2px solid var(--green)}
+:root[data-theme=dark] .ghost{color:#8fd1bd;border-color:#8fd1bd}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ghost{color:#8fd1bd;border-color:#8fd1bd}}
+.count{color:var(--soft);font-size:15px;margin-bottom:10px}
+.note{background:var(--note);color:var(--noteInk);border-radius:4px;padding:28px 24px;min-height:170px;
+display:flex;align-items:center;font-size:clamp(22px,5vw,30px);line-height:1.25;font-weight:600;
+box-shadow:0 10px 24px rgba(0,0,0,.14);transform:rotate(-1.2deg);transition:transform .25s,opacity .25s}
+.note.drop{opacity:0;transform:translateY(40px) rotate(3deg)}
+.boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:26px}
+.box{min-height:130px;border-radius:16px;background:var(--box);color:var(--ink);font-size:20px;font-weight:800;
+display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:16px;text-align:left;border:3px solid transparent}
+.box small{font-weight:400;font-size:14px;color:var(--soft);margin-top:4px}
+.box:hover{border-color:var(--green)}
+.box.pick{border-color:var(--lime)}
+.reveal{margin-top:22px;padding:18px 20px;border-radius:14px;background:var(--box)}
+.reveal b{display:block;color:var(--green);margin-bottom:4px}
+:root[data-theme=dark] .reveal b{color:#8fd1bd}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .reveal b{color:#8fd1bd}}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+textarea{width:100%;min-height:120px;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:2px solid var(--box);background:var(--bg);color:var(--ink)}
+label{font-weight:600;display:block;margin:22px 0 6px}
+.hint{color:var(--soft);font-size:15px;margin:4px 0 0}
+.bars{margin-top:20px;display:grid;gap:14px}
+.bar{display:grid;gap:6px}
+.bar .track{height:38px;border-radius:10px;background:var(--box);overflow:hidden}
+.bar .fill{height:100%;border-radius:10px;background:var(--green);transition:width .6s}
+.bar.not .fill{background:var(--gray)}
+.bar .lbl{display:flex;justify-content:space-between;font-weight:600}
+.big{font-size:clamp(24px,5vw,32px);line-height:1.2;font-weight:800;margin:26px 0 6px}
+.credit{margin:40px 0 0;font-size:13px;color:var(--soft)}
+@media(prefers-reduced-motion:reduce){.note,.bar .fill{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>The Sorting Game</h1>
+  <p>Is it up to you, or not?</p>
+</header>
+<main>
+  <!-- start -->
+  <section id="start">
+    <p class="big" style="margin-top:6px">Read each complaint and drop it in a box.</p>
+    <p>Some complaints are about things you can change. Others are not. Sort each one, then see where most of them landed.</p>
+    <label for="custom">Add complaints from the Complaint Wall (optional)</label>
+    <textarea id="custom" placeholder="One complaint per line"></textarea>
+    <p class="hint">These are added to the game. They have no set answer: you decide.</p>
+    <div class="row"><button class="primary" id="go">Start sorting</button></div>
+  </section>
+
+  <!-- play -->
+  <section id="play" class="hidden">
+    <div class="count" id="count"></div>
+    <div class="note" id="note" aria-live="polite"></div>
+    <div class="boxes">
+      <button class="box" id="bUp">Up to me<small>I can change this</small></button>
+      <button class="box" id="bNot">Not up to me<small>I can't change this</small></button>
+    </div>
+    <div class="reveal hidden" id="reveal"><b id="rTitle"></b><span id="rText"></span></div>
+    <div class="row"><button class="primary hidden" id="next">Next complaint</button></div>
+  </section>
+
+  <!-- result -->
+  <section id="result" class="hidden">
+    <p class="big" style="margin-top:6px">Here is where your complaints landed.</p>
+    <div class="bars" id="bars"></div>
+    <p class="big">Which box filled up faster?</p>
+    <p>Most of what we complain about is not up to us. Next time you catch yourself complaining, ask one question: which part of this is up to me?</p>
+    <div class="row"><button class="primary" id="again">Play again</button><button class="ghost" id="home">Add more complaints</button></div>
+  </section>
+  <p class="credit">Idea by Lucia Abou Saleh and Michel Atallah. Code written by Claude.</p>
+</main>
+
+<script>
+{
+  // Built-in complaints: a = the box that fits best, w = what the reveal says
+  const BUILT_IN = [
+    {t:"I have three exams in the same week.",a:"not",w:"The exam schedule isn't up to you. How you split your study time across the week is."},
+    {t:"I started the project the night before it was due.",a:"up",w:"When you start is your call, and so is starting earlier next time."},
+    {t:"The professor grades too harshly.",a:"not",w:"The grading isn't up to you. Asking what you can improve before the next assignment is."},
+    {t:"My group members don't do their part.",a:"not",w:"Their effort isn't up to you. Splitting the tasks clearly and early is."},
+    {t:"I keep scrolling on my phone instead of studying.",a:"up",w:"Where your phone sits while you study is up to you."},
+    {t:"The electricity cut while I was studying.",a:"not",w:"The power cut isn't up to you. Charging your laptop and downloading your notes ahead of time is."},
+    {t:"Traffic made me late to my 8 AM class.",a:"not",w:"Traffic isn't up to you. When you leave the house is."},
+    {t:"I didn't understand the lecture and I didn't ask.",a:"up",w:"Asking is up to you: in class, by email, or in office hours."},
+    {t:"The exam was nothing like the practice questions.",a:"not",w:"The exam isn't up to you. How far you study beyond the practice questions is."},
+    {t:"I'm always tired in class.",a:"up",w:"Your class times may be fixed, but your sleep is mostly up to you."},
+    {t:"There's never any parking on campus.",a:"not",w:"Parking isn't up to you. Carpooling or arriving earlier is."},
+    {t:"I said yes to too many commitments this semester.",a:"up",w:"Saying yes was up to you, and so is saying no next time."}
+  ];
+
+  const $ = id => document.getElementById(id);
+  let deck = [], i = 0, tally = {up:0, not:0}, answered = false;
+
+  // Fisher-Yates shuffle so each round comes in a new order
+  const shuffle = arr => { for (let k = arr.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [arr[k], arr[j]] = [arr[j], arr[k]]; } return arr; };
+
+  const show = id => ["start","play","result"].forEach(s => $(s).classList.toggle("hidden", s !== id));
+
+  function begin() {
+    const extra = $("custom").value.split("\n").map(s => s.trim()).filter(Boolean)
+      .map(t => ({t, a:null, w:"Your call. Whichever box you chose, ask: is there a part of this that is up to me?"}));
+    deck = shuffle([...BUILT_IN, ...extra]);
+    i = 0; tally = {up:0, not:0};
+    show("play"); render();
+  }
+
+  function render() {
+    answered = false;
+    const c = deck[i];
+    $("count").textContent = `Complaint ${i + 1} of ${deck.length}`;
+    $("note").textContent = c.t;            // textContent: custom text is never treated as markup
+    $("note").classList.remove("drop");
+    $("reveal").classList.add("hidden");
+    $("next").classList.add("hidden");
+    $("bUp").classList.remove("pick"); $("bNot").classList.remove("pick");
+  }
+
+  function choose(box) {
+    if (answered) return;
+    answered = true;
+    tally[box]++;
+    const c = deck[i];
+    $(box === "up" ? "bUp" : "bNot").classList.add("pick");
+    $("note").classList.add("drop");
+    // Reveal: confirm or gently correct, then show the split
+    let title;
+    if (c.a === null) title = box === "up" ? "You said: up to me" : "You said: not up to me";
+    else if (c.a === box) title = box === "up" ? "Yes, this one is up to you." : "Right, this one is not up to you.";
+    else title = c.a === "up" ? "Look again: more of this is up to you than it seems." : "Mostly not up to you, but one part is.";
+    $("rTitle").textContent = title;
+    $("rText").textContent = c.w;
+    $("reveal").classList.remove("hidden");
+    $("next").textContent = i === deck.length - 1 ? "See the results" : "Next complaint";
+    $("next").classList.remove("hidden");
+    $("next").focus();
+  }
+
+  function next() {
+    if (i < deck.length - 1) { i++; render(); }
+    else results();
+  }
+
+  function results() {
+    const total = tally.up + tally.not || 1;
+    const rows = [["Up to me","up",""],["Not up to me","not","not"]];
+    $("bars").innerHTML = rows.map(([name,key,cls]) =>
+      `<div class="bar ${cls}"><div class="lbl"><span>${name}</span><span>${tally[key]}</span></div>
+       <div class="track"><div class="fill" style="width:0%" data-w="${Math.round(tally[key] / total * 100)}"></div></div></div>`).join("");
+    show("result");
+    requestAnimationFrame(() => document.querySelectorAll(".fill").forEach(f => f.style.width = f.dataset.w + "%"));
+  }
+
+  $("go").addEventListener("click", begin);
+  $("bUp").addEventListener("click", () => choose("up"));
+  $("bNot").addEventListener("click", () => choose("not"));
+  $("next").addEventListener("click", next);
+  $("again").addEventListener("click", begin);
+  $("home").addEventListener("click", () => show("start"));
+  // Keyboard for the presenter's screen: left arrow = up to me, right arrow = not up to me, Enter = next
+  document.addEventListener("keydown", e => {
+    if ($("play").classList.contains("hidden")) return;
+    if (e.key === "ArrowLeft") choose("up");
+    else if (e.key === "ArrowRight") choose("not");
+    else if (e.key === "Enter" && answered) { e.preventDefault(); next(); }
+  });
+}
+</script>
+</body>
+</html>
